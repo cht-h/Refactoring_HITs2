@@ -2,10 +2,8 @@ let treeData = null;
 let trainingData = null;
 let categories = [];
 let targetCategory = null;
-let currentPathIndex = 0;
 let paths = [];
 let animationInterval = null;
-let currentlyHighlightedPath = null;
 let testData = null;
 
 const csvFileInput = document.getElementById('csvFile');
