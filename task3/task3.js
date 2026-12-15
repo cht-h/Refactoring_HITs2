@@ -177,10 +177,6 @@ function localOptimization(path) {
     return path;
 }
 
-function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
-
 function drawPath(path) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const imageSize = Math.min(20, canvas.width * 0.02);
