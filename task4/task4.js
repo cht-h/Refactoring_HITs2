@@ -105,6 +105,109 @@ function calculatePerimeter(path) {
     return perimeter;
 }
 
+function createPheromoneMatrix(n) {
+    return Array.from({ length: n }, () => Array(n).fill(1));
+}
+
+function createDistanceMatrix(n) {
+    return Array.from({ length: n }, (_, i) =>
+        Array.from({ length: n }, (_, j) =>
+            i === j ? 0 : distance(points[i], points[j])
+        )
+    );
+}
+
+function chooseNextCity(last, visited, pheromones, distances, alpha, beta) {
+    const probabilities = [];
+    let sum = 0;
+    for (let j = 0; j < points.length; j++) {
+        if (!visited.has(j)) {
+            const tau = pheromones[last][j] ** alpha;
+            const eta = (1 / distances[last][j]) ** beta;
+            const prob = tau * eta;
+            probabilities.push({ j, prob });
+            sum += prob;
+        }
+    }
+    const rand = Math.random() * sum;
+    let acc = 0;
+    let nextCity = -1;
+    for (const { j, prob } of probabilities) {
+        acc += prob;
+        if (rand <= acc) {
+            nextCity = j;
+            break;
+        }
+    }
+    return nextCity;
+}
+
+function buildAntPath(pheromones, distances, alpha, beta) {
+    const n = points.length;
+    const path = [Math.floor(Math.random() * n)];
+    const visited = new Set(path);
+
+    while (path.length < n) {
+        const last = path[path.length - 1];
+        const nextCity = chooseNextCity(last, visited, pheromones, distances, alpha, beta);
+        path.push(nextCity);
+        visited.add(nextCity);
+    }
+
+    return path;
+}
+
+function evaporatePheromones(pheromones, evaporation) {
+    const n = pheromones.length;
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+            pheromones[i][j] *= (1 - evaporation);
+        }
+    }
+}
+
+function depositPheromones(pheromones, antPaths, pathLengths, Q) {
+    for (let k = 0; k < antPaths.length; k++) {
+        const path = antPaths[k];
+        const len = pathLengths[k];
+        const delta = Q / len;
+
+        for (let i = 0; i < path.length - 1; i++) {
+            const a = path[i];
+            const b = path[i + 1];
+            pheromones[a][b] += delta;
+            pheromones[b][a] += delta;
+        }
+
+        const last = path[path.length - 1];
+        const first = path[0];
+        pheromones[last][first] += delta;
+        pheromones[first][last] += delta;
+    }
+}
+
+async function runAntIteration(pheromones, distances, alpha, beta, evaporation, Q, antCount) {
+    const antPaths = [];
+    const pathLengths = [];
+
+    for (let ant = 0; ant < antCount; ant++) {
+        const path = buildAntPath(pheromones, distances, alpha, beta);
+        antPaths.push(path);
+        const len = calculatePerimeter(path);
+        pathLengths.push(len);
+
+        if (len < bestLength) {
+            bestLength = len;
+            bestPath = path.slice();
+            drawPath(bestPath);
+            await sleep(30);
+        }
+    }
+
+    evaporatePheromones(pheromones, evaporation);
+    depositPheromones(pheromones, antPaths, pathLengths, Q);
+}
+
 async function antColonyOptimization({
     alpha = 1, 
     beta = 5, 
@@ -117,86 +220,11 @@ async function antColonyOptimization({
     statusElement.textContent = "Статус: выполняется...";
 
     const n = points.length;
-    const pheromones = Array.from({ length: n }, () => Array(n).fill(1));
-    const distances = Array.from({ length: n }, (_, i) =>
-        Array.from({ length: n }, (_, j) =>
-            i === j ? 0 : distance(points[i], points[j])
-        )
-    );
+    const pheromones = createPheromoneMatrix(n);
+    const distances = createDistanceMatrix(n);
 
     for (let iter = 0; iter < iterations; iter++) {
-        const antPaths = [];
-        const pathLengths = [];
-
-        for (let ant = 0; ant < antCount; ant++) {
-            const path = [Math.floor(Math.random() * n)];
-            const visited = new Set(path);
-
-            while (path.length < n) {
-                const last = path[path.length - 1];
-                const probabilities = [];
-
-                let sum = 0;
-                for (let j = 0; j < n; j++) {
-                    if (!visited.has(j)) {
-                        const tau = pheromones[last][j] ** alpha;
-                        const eta = (1 / distances[last][j]) ** beta;
-                        const prob = tau * eta;
-                        probabilities.push({ j, prob });
-                        sum += prob;
-                    }
-                }
-
-                const rand = Math.random() * sum;
-                let acc = 0;
-                let nextCity = -1;
-                for (const { j, prob } of probabilities) {
-                    acc += prob;
-                    if (rand <= acc) {
-                        nextCity = j;
-                        break;
-                    }
-                }
-
-                path.push(nextCity);
-                visited.add(nextCity);
-            }
-
-            antPaths.push(path);
-            const len = calculatePerimeter(path);
-            pathLengths.push(len);
-
-            if (len < bestLength) {
-                bestLength = len;
-                bestPath = path.slice();
-                drawPath(bestPath);
-                await sleep(30);
-            }
-        }
-
-        for (let i = 0; i < n; i++) {
-            for (let j = 0; j < n; j++) {
-                pheromones[i][j] *= (1 - evaporation);
-            }
-        }
-
-        for (let k = 0; k < antCount; k++) {
-            const path = antPaths[k];
-            const len = pathLengths[k];
-            const delta = Q / len;
-
-            for (let i = 0; i < path.length - 1; i++) {
-                const a = path[i];
-                const b = path[i + 1];
-                pheromones[a][b] += delta;
-                pheromones[b][a] += delta;
-            }
-
-            const last = path[path.length - 1];
-            const first = path[0];
-            pheromones[last][first] += delta;
-            pheromones[first][last] += delta;
-        }
+        await runAntIteration(pheromones, distances, alpha, beta, evaporation, Q, antCount);
     }
 
     statusElement.textContent = "Статус: завершено";
