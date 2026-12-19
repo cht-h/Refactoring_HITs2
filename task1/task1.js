@@ -105,40 +105,65 @@ async function generateMaze(size) {
 
 function cellClickHandler(event) {
     if (isAnimating) return;
-    
+
     const row = parseInt(event.currentTarget.dataset.row);
     const col = parseInt(event.currentTarget.dataset.col);
 
     if (isSettingStart) {
-        if (map[row][col] === 1) return;
-        if (start) document.querySelector(`.cell[data-row="${start.row}"][data-col="${start.col}"]`).classList.remove('start');
-        start = { row, col };
-        event.currentTarget.classList.add('start');
-        isSettingStart = false;
-        setStartButton.disabled = false;
-        stopAnimation();
+        setStart(event, row, col);
     } else if (isSettingEnd) {
-        if (map[row][col] === 1) return;
-        if (end) document.querySelector(`.cell[data-row="${end.row}"][data-col="${end.col}"]`).classList.remove('end');
-        end = { row, col };
-        event.currentTarget.classList.add('end');
-        isSettingEnd = false;
-        setEndButton.disabled = false;
-        stopAnimation();
+        setEnd(event, row, col);
     } else {
-        if ((start && start.row === row && start.col === col) || (end && end.row === row && end.col === col)) return;
-        
-        stopAnimation();
-        
-        map[row][col] = map[row][col] === 0 ? 1 : 0;
-        event.currentTarget.classList.toggle('wall');
-        
-        if (map[row][col] === 1) {
-            event.currentTarget.classList.remove('path');
-            const arrow = event.currentTarget.querySelector('.path-arrow');
-            if (arrow) arrow.remove();
-        }
+        toggleWall(event, row, col);
     }
+}
+
+function setStart(event, row, col) {
+    if (map[row][col] === 1) return;
+    removeMarker(start, 'start');
+    start = { row, col };
+    event.currentTarget.classList.add('start');
+    isSettingStart = false;
+    setStartButton.disabled = false;
+    stopAnimation();
+}
+
+function setEnd(event, row, col) {
+    if (map[row][col] === 1) return;
+    removeMarker(end, 'end');
+    end = { row, col };
+    event.currentTarget.classList.add('end');
+    isSettingEnd = false;
+    setEndButton.disabled = false;
+    stopAnimation();
+}
+
+function removeMarker(position, className) {
+    if (!position) return;
+    document.querySelector(`.cell[data-row="${position.row}"][data-col="${position.col}"]`).classList.remove(className);
+}
+
+function toggleWall(event, row, col) {
+    if (isMarkerCell(row, col)) return;
+
+    stopAnimation();
+    map[row][col] = map[row][col] === 0 ? 1 : 0;
+    event.currentTarget.classList.toggle('wall');
+
+    if (map[row][col] === 1) {
+        removePathFromCell(event.currentTarget);
+    }
+}
+
+function isMarkerCell(row, col) {
+    return (start && start.row === row && start.col === col) ||
+           (end && end.row === row && end.col === col);
+}
+
+function removePathFromCell(cell) {
+    cell.classList.remove('path');
+    const arrow = cell.querySelector('.path-arrow');
+    if (arrow) arrow.remove();
 }
 
 function stopAnimation() {
