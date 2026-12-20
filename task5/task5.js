@@ -314,26 +314,40 @@ function animatePredictions(predictions) {
 }
 
 function drawTree(rootData, highlightedNodes = [], predictions = []) {
+    const layout = buildTreeLayout(rootData);
+    const svg = createTreeSvg(layout);
+    drawLinks(svg, layout, highlightedNodes);
+    drawNodes(svg, layout, highlightedNodes, predictions);
+    drawCategoryLabels(svg, layout);
+}
+
+function buildTreeLayout(rootData) {
     const margin = { top: 40, right: 120, bottom: 40, left: 200 };
     const width = treeContainer.clientWidth - margin.left - margin.right;
     const height = Math.max(500, (categories.length) * 100) - margin.top - margin.bottom;
-    
-    d3.select('#treeVisualization').remove();
-    
-    const svg = d3.select('#treeContainer')
-        .append('svg')
-        .attr('id', 'treeVisualization')
-        .attr('width', width + margin.left + margin.right)
-        .attr('height', height + margin.top + margin.bottom)
-        .append('g')
-        .attr('transform', `translate(${margin.left},${margin.top})`);
-    
+
     const root = d3.hierarchy(rootData);
     const treeLayout = d3.tree().size([width, height]);
     treeLayout(root);
 
+    return { margin, width, height, root };
+}
+
+function createTreeSvg(layout) {
+    d3.select('#treeVisualization').remove();
+
+    return d3.select('#treeContainer')
+        .append('svg')
+        .attr('id', 'treeVisualization')
+        .attr('width', layout.width + layout.margin.left + layout.margin.right)
+        .attr('height', layout.height + layout.margin.top + layout.margin.bottom)
+        .append('g')
+        .attr('transform', `translate(${layout.margin.left},${layout.margin.top})`);
+}
+
+function drawLinks(svg, layout, highlightedNodes) {
     svg.selectAll('.link')
-        .data(root.links())
+        .data(layout.root.links())
         .enter()
         .append('path')
         .attr('class', d => {
@@ -344,9 +358,11 @@ function drawTree(rootData, highlightedNodes = [], predictions = []) {
             .x(d => d.x)
             .y(d => d.y)
         );
+}
 
+function drawNodes(svg, layout, highlightedNodes, predictions) {
     const node = svg.selectAll('.node')
-        .data(root.descendants())
+        .data(layout.root.descendants())
         .enter()
         .append('g')
         .attr('class', d => {
@@ -355,7 +371,7 @@ function drawTree(rootData, highlightedNodes = [], predictions = []) {
 
             const isCurrentPrediction = predictions.some(p => p.node.id === d.data.id);
             if (isCurrentPrediction) classes += ' current-prediction';
-            
+
             return classes;
         })
         .attr('transform', d => `translate(${d.x},${d.y})`);
@@ -374,22 +390,25 @@ function drawTree(rootData, highlightedNodes = [], predictions = []) {
         .style('text-anchor', 'middle')
         .style('font-size', '12px')
         .text(d => d.data.name);
-
-    if (rootData.depth === 0) {
-        const categoryLabels = svg.append('g')
-            .attr('class', 'category-labels');
-        
-        categories.slice(0, -1).forEach((category, i) => {
-            categoryLabels.append('text')
-                .attr('x', -margin.left + 20)
-                .attr('y', (i + 0.5) * (height / (categories.length - 1)))
-                .style('text-anchor', 'start')
-                .style('font-weight', 'bold')
-                .style('font-size', '12px')
-                .text(category);
-        });
-    }
 }
+
+function drawCategoryLabels(svg, layout) {
+    if (layout.root.data.depth !== 0) return;
+
+    const categoryLabels = svg.append('g')
+        .attr('class', 'category-labels');
+
+    categories.slice(0, -1).forEach((category, i) => {
+        categoryLabels.append('text')
+            .attr('x', -layout.margin.left + 20)
+            .attr('y', (i + 0.5) * (layout.height / (categories.length - 1)))
+            .style('text-anchor', 'start')
+            .style('font-weight', 'bold')
+            .style('font-size', '12px')
+            .text(category);
+    });
+}
+
 function runAlgorithm() {
     if (!treeData || !trainingData) return;
     
