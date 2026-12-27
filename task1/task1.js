@@ -15,8 +15,27 @@ let animationSpeed = 100 - speedControl.value;
 let animationInterval;
 let isAnimating = false;
 
-const getCell = (row, col) =>
-    document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+class Position {
+    constructor(row, col) {
+        this.row = row;
+        this.col = col;
+    }
+
+    equals(other) {
+        return this.row === other.row && this.col === other.col;
+    }
+
+    distanceTo(other) {
+        return Math.abs(this.row - other.row) + Math.abs(this.col - other.col);
+    }
+
+    shifted(rowStep, colStep) {
+        return new Position(this.row + rowStep, this.col + colStep);
+    }
+}
+
+const getCell = position =>
+    document.querySelector(`.cell[data-row="${position.row}"][data-col="${position.col}"]`);
 
 class Markers {
     positions = { start: null, end: null };
@@ -28,16 +47,16 @@ class Markers {
         this.updateButtons();
     }
 
-    place(row, col) {
+    place(position) {
         const type = this.mode;
         const other = this.positions[type === 'start' ? 'end' : 'start'];
-        if (map[row][col] === 1) return;
-        if (other && Math.abs(row - other.row) + Math.abs(col - other.col) <= 1) return;
+        if (map[position.row][position.col] === 1) return;
+        if (other && position.distanceTo(other) <= 1) return;
 
         const old = this.positions[type];
-        if (old) getCell(old.row, old.col).classList.remove(type);
+        if (old) getCell(old).classList.remove(type);
 
-        this.positions[type] = { row, col };
+        this.positions[type] = position;
         this.mode = null;
         this.updateButtons();
         stopAnimation();
@@ -52,12 +71,12 @@ class Markers {
 
     render() {
         for (const [type, position] of Object.entries(this.positions)) {
-            if (position) getCell(position.row, position.col).classList.add(type);
+            if (position) getCell(position).classList.add(type);
         }
     }
 
-    has(row, col) {
-        return Object.values(this.positions).some(p => p && p.row === row && p.col === col);
+    has(position) {
+        return Object.values(this.positions).some(p => p && p.equals(position));
     }
 
     updateButtons() {
@@ -79,16 +98,16 @@ function generateMap(size) {
         map[row] = [];
         for (let col = 0; col < size; col++) {
             map[row][col] = 0;
-            mapContainer.appendChild(createCell(row, col));
+            mapContainer.appendChild(createCell(new Position(row, col)));
         }
     }
 }
 
-function createCell(row, col) {
+function createCell(position) {
     const cell = document.createElement('div');
     cell.className = 'cell';
-    cell.dataset.row = row;
-    cell.dataset.col = col;
+    cell.dataset.row = position.row;
+    cell.dataset.col = position.col;
 
     cell.addEventListener('click', function (event) {
         if (event.target === cell) {
@@ -100,7 +119,7 @@ function createCell(row, col) {
         if (event.target.closest('.path-arrow')) {
             event.stopPropagation();
             stopAnimation();
-            map[row][col] = 1;
+            map[position.row][position.col] = 1;
             cell.classList.add('wall');
             cell.classList.remove('path');
         }
@@ -116,34 +135,40 @@ async function generateMaze(size) {
     for (let row = 0; row < size; row++) {
         for (let col = 0; col < size; col++) {
             map[row][col] = 1;
-            getCell(row, col).classList.add('wall');
+            getCell(new Position(row, col)).classList.add('wall');
         }
     }
 
-    const startRow = Math.floor(Math.random() * Math.floor(size / 2)) * 2 + 1;
-    const startCol = Math.floor(Math.random() * Math.floor(size / 2)) * 2 + 1;
+    const start = new Position(
+        Math.floor(Math.random() * Math.floor(size / 2)) * 2 + 1,
+        Math.floor(Math.random() * Math.floor(size / 2)) * 2 + 1
+    );
 
-    const frontier = [[startRow, startCol, startRow, startCol]];
-    map[startRow][startCol] = 0;
-    getCell(startRow, startCol).classList.remove('wall');
+    const frontier = [{ position: start, parent: start }];
+    map[start.row][start.col] = 0;
+    getCell(start).classList.remove('wall');
 
     while (frontier.length > 0) {
-        const [row, col, parentRow, parentCol] = frontier.splice(Math.floor(Math.random() * frontier.length), 1)[0];
+        const { position, parent } = frontier.splice(Math.floor(Math.random() * frontier.length), 1)[0];
 
-        if (map[row][col] === 1) {
-            map[row][col] = 0;
-            map[parentRow][parentCol] = 0;
+        if (map[position.row][position.col] === 1) {
+            map[position.row][position.col] = 0;
+            map[parent.row][parent.col] = 0;
 
-            getCell(row, col).classList.remove('wall');
-            getCell(parentRow, parentCol).classList.remove('wall');
+            getCell(position).classList.remove('wall');
+            getCell(parent).classList.remove('wall');
 
             await new Promise(resolve => setTimeout(resolve, 10));
         }
 
-        if (row >= 2 && map[row - 2][col] === 1) frontier.push([row - 2, col, row - 1, col]);
-        if (col >= 2 && map[row][col - 2] === 1) frontier.push([row, col - 2, row, col - 1]);
-        if (row < size - 2 && map[row + 2][col] === 1) frontier.push([row + 2, col, row + 1, col]);
-        if (col < size - 2 && map[row][col + 2] === 1) frontier.push([row, col + 2, row, col + 1]);
+        [[-1, 0], [0, -1], [1, 0], [0, 1]].forEach(([rowStep, colStep]) => {
+            const next = position.shifted(rowStep * 2, colStep * 2);
+            const isInside = next.row >= 0 && next.row < size && next.col >= 0 && next.col < size;
+
+            if (isInside && map[next.row][next.col] === 1) {
+                frontier.push({ position: next, parent: position.shifted(rowStep, colStep) });
+            }
+        });
     }
 }
 
@@ -151,15 +176,15 @@ function cellClickHandler(event) {
     if (isAnimating) return;
 
     const cell = event.currentTarget;
-    const row = parseInt(cell.dataset.row);
-    const col = parseInt(cell.dataset.col);
+    const position = new Position(parseInt(cell.dataset.row), parseInt(cell.dataset.col));
 
-    if (markers.mode) markers.place(row, col);
-    else toggleWall(event, row, col);
+    if (markers.mode) markers.place(position);
+    else toggleWall(event, position);
 }
 
-function toggleWall(event, row, col) {
-    if (markers.has(row, col)) return;
+function toggleWall(event, position) {
+    const { row, col } = position;
+    if (markers.has(position)) return;
 
     stopAnimation();
     map[row][col] = map[row][col] === 0 ? 1 : 0;
@@ -186,10 +211,6 @@ function stopAnimation() {
     markers.render();
 }
 
-function heuristic(a, b) {
-    return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
-}
-
 function findPath() {
     const { start, end } = markers.positions;
 
@@ -205,10 +226,9 @@ function findPath() {
     const closedSet = [];
 
     openSet.push({
-        row: start.row,
-        col: start.col,
+        position: start,
         gScore: 0,
-        fScore: heuristic(start, end),
+        fScore: start.distanceTo(end),
         cameFrom: null
     });
 
@@ -221,10 +241,10 @@ function findPath() {
 
         const current = openSet.reduce((min, node) => node.fScore < min.fScore ? node : min, openSet[0]);
         const currentIndex = openSet.indexOf(current);
-        const currentCell = getCell(current.row, current.col);
+        const currentCell = getCell(current.position);
         currentCell.classList.add('current');
 
-        if (current.row === end.row && current.col === end.col) {
+        if (current.position.equals(end)) {
             stopAnimation();
             const path = reconstructPath(current);
             animatePath(path);
@@ -235,34 +255,33 @@ function findPath() {
         openSet.splice(currentIndex, 1);
         closedSet.push(current);
 
-        getNeighbors(current.row, current.col).forEach(neighbor => {
-            if (map[neighbor.row][neighbor.col] === 1 || closedSet.some(n => n.row === neighbor.row && n.col === neighbor.col)) {
+        getNeighbors(current.position).forEach(neighbor => {
+            if (map[neighbor.row][neighbor.col] === 1 || closedSet.some(n => n.position.equals(neighbor))) {
                 return;
             }
 
             const tentativeGScore = current.gScore + 1;
-            let neighborNode = openSet.find(n => n.row === neighbor.row && n.col === neighbor.col);
+            let neighborNode = openSet.find(n => n.position.equals(neighbor));
 
             if (!neighborNode || tentativeGScore < neighborNode.gScore) {
                 neighborNode = {
-                    row: neighbor.row,
-                    col: neighbor.col,
+                    position: neighbor,
                     gScore: tentativeGScore,
-                    fScore: tentativeGScore + heuristic(neighbor, end),
+                    fScore: tentativeGScore + neighbor.distanceTo(end),
                     cameFrom: current
                 };
 
-                if (!openSet.some(n => n.row === neighbor.row && n.col === neighbor.col)) {
+                if (!openSet.some(n => n.position.equals(neighbor))) {
                     openSet.push(neighborNode);
-                    if (!markers.has(neighbor.row, neighbor.col)) {
-                        getCell(neighbor.row, neighbor.col).classList.add('frontier');
+                    if (!markers.has(neighbor)) {
+                        getCell(neighbor).classList.add('frontier');
                     }
                 }
             }
         });
 
         setTimeout(() => {
-            if (!markers.has(current.row, current.col)) {
+            if (!markers.has(current.position)) {
                 currentCell.classList.remove('current', 'frontier');
                 currentCell.classList.add('visited');
             }
@@ -272,12 +291,12 @@ function findPath() {
     animationInterval = setInterval(animationStep, animationSpeed);
 }
 
-function getNeighbors(row, col) {
+function getNeighbors(position) {
     const neighbors = [];
-    if (row > 0) neighbors.push({ row: row - 1, col });
-    if (row < mapSize - 1) neighbors.push({ row: row + 1, col });
-    if (col > 0) neighbors.push({ row, col: col - 1 });
-    if (col < mapSize - 1) neighbors.push({ row, col: col + 1 });
+    if (position.row > 0) neighbors.push(position.shifted(-1, 0));
+    if (position.row < mapSize - 1) neighbors.push(position.shifted(1, 0));
+    if (position.col > 0) neighbors.push(position.shifted(0, -1));
+    if (position.col < mapSize - 1) neighbors.push(position.shifted(0, 1));
     return neighbors;
 }
 
@@ -294,14 +313,14 @@ async function animatePath(path) {
     document.querySelectorAll('.path, .path-arrow').forEach(el => el.remove());
 
     for (let i = 0; i < path.length; i++) {
-        const point = path[i];
-        const cell = getCell(point.row, point.col);
-        if (!cell || markers.has(point.row, point.col)) continue;
+        const point = path[i].position;
+        const cell = getCell(point);
+        if (!cell || markers.has(point)) continue;
 
         cell.classList.add('path');
 
         if (i < path.length - 1) {
-            const next = path[i + 1];
+            const next = path[i + 1].position;
             const arrow = document.createElement('div');
             arrow.className = 'path-arrow';
 
