@@ -11,13 +11,62 @@ const speedControl = document.getElementById('speedControl');
 
 let mapSize = parseInt(mapSizeInput.value);
 let map = [];
-let start = null;
-let end = null;
-let isSettingStart = false;
-let isSettingEnd = false;
 let animationSpeed = 100 - speedControl.value;
 let animationInterval;
 let isAnimating = false;
+
+const getCell = (row, col) =>
+    document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
+
+class Markers {
+    positions = { start: null, end: null };
+    mode = null;
+
+    choose(type) {
+        if (isAnimating) return;
+        this.mode = type;
+        this.updateButtons();
+    }
+
+    place(row, col) {
+        const type = this.mode;
+        const other = this.positions[type === 'start' ? 'end' : 'start'];
+        if (map[row][col] === 1) return;
+        if (other && Math.abs(row - other.row) + Math.abs(col - other.col) <= 1) return;
+
+        const old = this.positions[type];
+        if (old) getCell(old.row, old.col).classList.remove(type);
+
+        this.positions[type] = { row, col };
+        this.mode = null;
+        this.updateButtons();
+        stopAnimation();
+    }
+
+    reset() {
+        this.positions = { start: null, end: null };
+        this.mode = null;
+        this.updateButtons();
+        resultParagraph.textContent = "";
+    }
+
+    render() {
+        for (const [type, position] of Object.entries(this.positions)) {
+            if (position) getCell(position.row, position.col).classList.add(type);
+        }
+    }
+
+    has(row, col) {
+        return Object.values(this.positions).some(p => p && p.row === row && p.col === col);
+    }
+
+    updateButtons() {
+        setStartButton.disabled = isAnimating || this.mode === 'start';
+        setEndButton.disabled = isAnimating || this.mode === 'end';
+    }
+}
+
+const markers = new Markers();
 
 function generateMap(size) {
     stopAnimation();
@@ -30,8 +79,7 @@ function generateMap(size) {
         map[row] = [];
         for (let col = 0; col < size; col++) {
             map[row][col] = 0;
-            const cell = createCell(row, col);
-            mapContainer.appendChild(cell);
+            mapContainer.appendChild(createCell(row, col));
         }
     }
 }
@@ -41,14 +89,14 @@ function createCell(row, col) {
     cell.className = 'cell';
     cell.dataset.row = row;
     cell.dataset.col = col;
-    
-    cell.addEventListener('click', function(event) {
+
+    cell.addEventListener('click', function (event) {
         if (event.target === cell) {
             cellClickHandler(event);
         }
     });
-    
-    cell.addEventListener('click', function(event) {
+
+    cell.addEventListener('click', function (event) {
         if (event.target.closest('.path-arrow')) {
             event.stopPropagation();
             stopAnimation();
@@ -57,45 +105,41 @@ function createCell(row, col) {
             cell.classList.remove('path');
         }
     });
-    
+
     return cell;
 }
 
 async function generateMaze(size) {
     stopAnimation();
     generateMap(size);
-    
+
     for (let row = 0; row < size; row++) {
         for (let col = 0; col < size; col++) {
             map[row][col] = 1;
-            const cell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
-            cell.classList.add('wall');
+            getCell(row, col).classList.add('wall');
         }
     }
-    
-    let startRow = Math.floor(Math.random() * (size / 2)) * 2 + 1;
-    let startCol = Math.floor(Math.random() * (size / 2)) * 2 + 1;
-    
-    let frontier = [[startRow, startCol, startRow, startCol]];
+
+    const startRow = Math.floor(Math.random() * Math.floor(size / 2)) * 2 + 1;
+    const startCol = Math.floor(Math.random() * Math.floor(size / 2)) * 2 + 1;
+
+    const frontier = [[startRow, startCol, startRow, startCol]];
     map[startRow][startCol] = 0;
-    document.querySelector(`.cell[data-row="${startRow}"][data-col="${startCol}"]`).classList.remove('wall');
-    
+    getCell(startRow, startCol).classList.remove('wall');
+
     while (frontier.length > 0) {
         const [row, col, parentRow, parentCol] = frontier.splice(Math.floor(Math.random() * frontier.length), 1)[0];
-        
+
         if (map[row][col] === 1) {
             map[row][col] = 0;
             map[parentRow][parentCol] = 0;
-            
-            const cell = document.querySelector(`.cell[data-row="${row}"][data-col="${col}"]`);
-            const parentCell = document.querySelector(`.cell[data-row="${parentRow}"][data-col="${parentCol}"]`);
-            
-            cell.classList.remove('wall');
-            parentCell.classList.remove('wall');
-            
+
+            getCell(row, col).classList.remove('wall');
+            getCell(parentRow, parentCol).classList.remove('wall');
+
             await new Promise(resolve => setTimeout(resolve, 10));
         }
-        
+
         if (row >= 2 && map[row - 2][col] === 1) frontier.push([row - 2, col, row - 1, col]);
         if (col >= 2 && map[row][col - 2] === 1) frontier.push([row, col - 2, row, col - 1]);
         if (row < size - 2 && map[row + 2][col] === 1) frontier.push([row + 2, col, row + 1, col]);
@@ -106,45 +150,16 @@ async function generateMaze(size) {
 function cellClickHandler(event) {
     if (isAnimating) return;
 
-    const row = parseInt(event.currentTarget.dataset.row);
-    const col = parseInt(event.currentTarget.dataset.col);
+    const cell = event.currentTarget;
+    const row = parseInt(cell.dataset.row);
+    const col = parseInt(cell.dataset.col);
 
-    if (isSettingStart) {
-        setStart(event, row, col);
-    } else if (isSettingEnd) {
-        setEnd(event, row, col);
-    } else {
-        toggleWall(event, row, col);
-    }
-}
-
-function setStart(event, row, col) {
-    if (map[row][col] === 1) return;
-    removeMarker(start, 'start');
-    start = { row, col };
-    event.currentTarget.classList.add('start');
-    isSettingStart = false;
-    setStartButton.disabled = false;
-    stopAnimation();
-}
-
-function setEnd(event, row, col) {
-    if (map[row][col] === 1) return;
-    removeMarker(end, 'end');
-    end = { row, col };
-    event.currentTarget.classList.add('end');
-    isSettingEnd = false;
-    setEndButton.disabled = false;
-    stopAnimation();
-}
-
-function removeMarker(position, className) {
-    if (!position) return;
-    document.querySelector(`.cell[data-row="${position.row}"][data-col="${position.col}"]`).classList.remove(className);
+    if (markers.mode) markers.place(row, col);
+    else toggleWall(event, row, col);
 }
 
 function toggleWall(event, row, col) {
-    if (isMarkerCell(row, col)) return;
+    if (markers.has(row, col)) return;
 
     stopAnimation();
     map[row][col] = map[row][col] === 0 ? 1 : 0;
@@ -153,11 +168,6 @@ function toggleWall(event, row, col) {
     if (map[row][col] === 1) {
         removePathFromCell(event.currentTarget);
     }
-}
-
-function isMarkerCell(row, col) {
-    return (start && start.row === row && start.col === col) ||
-           (end && end.row === row && end.col === col);
 }
 
 function removePathFromCell(cell) {
@@ -173,8 +183,7 @@ function stopAnimation() {
         cell.classList.remove('visited', 'frontier', 'path', 'current');
         cell.querySelectorAll('.path-arrow').forEach(arrow => arrow.remove());
     });
-    if (start) document.querySelector(`.cell[data-row="${start.row}"][data-col="${start.col}"]`).classList.add('start');
-    if (end) document.querySelector(`.cell[data-row="${end.row}"][data-col="${end.col}"]`).classList.add('end');
+    markers.render();
 }
 
 function heuristic(a, b) {
@@ -182,58 +191,58 @@ function heuristic(a, b) {
 }
 
 function findPath() {
+    const { start, end } = markers.positions;
+
     if (!start || !end) {
         resultParagraph.textContent = "Установите старт и финиш.";
         return;
     }
-    
+
     stopAnimation();
     isAnimating = true;
-    
+
     const openSet = [];
     const closedSet = [];
-    
-    const startNode = {
+
+    openSet.push({
         row: start.row,
         col: start.col,
         gScore: 0,
         fScore: heuristic(start, end),
         cameFrom: null
-    };
-    
-    openSet.push(startNode);
-    
+    });
+
     function animationStep() {
         if (openSet.length === 0) {
             stopAnimation();
             resultParagraph.textContent = "Путь не найден.";
             return;
         }
-        
-        let current = openSet.reduce((min, node) => node.fScore < min.fScore ? node : min, openSet[0]);
+
+        const current = openSet.reduce((min, node) => node.fScore < min.fScore ? node : min, openSet[0]);
         const currentIndex = openSet.indexOf(current);
-        const currentCell = document.querySelector(`.cell[data-row="${current.row}"][data-col="${current.col}"]`);
+        const currentCell = getCell(current.row, current.col);
         currentCell.classList.add('current');
-        
+
         if (current.row === end.row && current.col === end.col) {
             stopAnimation();
             const path = reconstructPath(current);
             animatePath(path);
-            resultParagraph.textContent = `Путь найден! Длина: ${path.length-1}`;
+            resultParagraph.textContent = `Путь найден! Длина: ${path.length - 1}`;
             return;
         }
-        
+
         openSet.splice(currentIndex, 1);
         closedSet.push(current);
-        
+
         getNeighbors(current.row, current.col).forEach(neighbor => {
             if (map[neighbor.row][neighbor.col] === 1 || closedSet.some(n => n.row === neighbor.row && n.col === neighbor.col)) {
                 return;
             }
-            
+
             const tentativeGScore = current.gScore + 1;
             let neighborNode = openSet.find(n => n.row === neighbor.row && n.col === neighbor.col);
-            
+
             if (!neighborNode || tentativeGScore < neighborNode.gScore) {
                 neighborNode = {
                     row: neighbor.row,
@@ -242,25 +251,24 @@ function findPath() {
                     fScore: tentativeGScore + heuristic(neighbor, end),
                     cameFrom: current
                 };
-                
+
                 if (!openSet.some(n => n.row === neighbor.row && n.col === neighbor.col)) {
                     openSet.push(neighborNode);
-                    const neighborCell = document.querySelector(`.cell[data-row="${neighbor.row}"][data-col="${neighbor.col}"]`);
-                    if (!neighborCell.classList.contains('start') && !neighborCell.classList.contains('end')) {
-                        neighborCell.classList.add('frontier');
+                    if (!markers.has(neighbor.row, neighbor.col)) {
+                        getCell(neighbor.row, neighbor.col).classList.add('frontier');
                     }
                 }
             }
         });
-        
+
         setTimeout(() => {
-            if (!currentCell.classList.contains('start') && !currentCell.classList.contains('end')) {
+            if (!markers.has(current.row, current.col)) {
                 currentCell.classList.remove('current', 'frontier');
                 currentCell.classList.add('visited');
             }
         }, animationSpeed / 2);
     }
-    
+
     animationInterval = setInterval(animationStep, animationSpeed);
 }
 
@@ -284,39 +292,39 @@ function reconstructPath(current) {
 
 async function animatePath(path) {
     document.querySelectorAll('.path, .path-arrow').forEach(el => el.remove());
-    
+
     for (let i = 0; i < path.length; i++) {
         const point = path[i];
-        const cell = document.querySelector(`.cell[data-row="${point.row}"][data-col="${point.col}"]`);
-        if (!cell || cell.classList.contains('start') || cell.classList.contains('end')) continue;
-        
+        const cell = getCell(point.row, point.col);
+        if (!cell || markers.has(point.row, point.col)) continue;
+
         cell.classList.add('path');
-        
+
         if (i < path.length - 1) {
             const next = path[i + 1];
             const arrow = document.createElement('div');
             arrow.className = 'path-arrow';
-            
+
             let svgPath = '';
             if (next.row < point.row) svgPath = 'M12 4l-8 8h5v8h6v-8h5z';
             else if (next.row > point.row) svgPath = 'M12 20l-8-8h5v-8h6v8h5z';
             else if (next.col < point.col) svgPath = 'M4 12l8-8v5h8v6h-8v5z';
             else svgPath = 'M20 12l-8 8v-5h-8v-6h8v-5z';
-            
+
             arrow.innerHTML = `
                 <svg viewBox="0 0 24 24" class="arrow-svg">
                     <path d="${svgPath}"/>
                 </svg>
             `;
-            
+
             cell.appendChild(arrow);
         }
-        
+
         cell.style.transform = 'scale(1.1)';
         setTimeout(() => {
             cell.style.transform = 'scale(1)';
         }, 200);
-        
+
         await new Promise(resolve => setTimeout(resolve, animationSpeed / 2));
     }
 }
@@ -325,48 +333,24 @@ function clearMap() {
     stopAnimation();
     map = [];
     mapContainer.innerHTML = '';
-    start = null;
-    end = null;
-    isSettingStart = false;
-    isSettingEnd = false;
-    setStartButton.disabled = false;
-    setEndButton.disabled = false;
-    resultParagraph.textContent = "";
+    markers.reset();
     generateMap(mapSize);
 }
 
 generateMapButton.addEventListener('click', () => {
     generateMap(parseInt(mapSizeInput.value));
-    start = null;
-    end = null;
-    resultParagraph.textContent = "";
+    markers.reset();
 });
 
 generateMazeButton.addEventListener('click', () => {
     generateMaze(parseInt(mapSizeInput.value));
-    start = null;
-    end = null;
-    resultParagraph.textContent = "";
+    markers.reset();
 });
 
-setStartButton.addEventListener('click', () => {
-    if (isAnimating) return;
-    isSettingStart = true;
-    isSettingEnd = false;
-    setStartButton.disabled = true;
-    setEndButton.disabled = false;
-});
-
-setEndButton.addEventListener('click', () => {
-    if (isAnimating) return;
-    isSettingEnd = true;
-    isSettingStart = false;
-    setEndButton.disabled = true;
-    setStartButton.disabled = false;
-});
-
+setStartButton.addEventListener('click', () => markers.choose('start'));
+setEndButton.addEventListener('click', () => markers.choose('end'));
 findPathButton.addEventListener('click', findPath);
-clearMapButton.addEventListener('click', clearMap); 
+clearMapButton.addEventListener('click', clearMap);
 
 speedControl.addEventListener('input', () => {
     animationSpeed = 100 - speedControl.value;
