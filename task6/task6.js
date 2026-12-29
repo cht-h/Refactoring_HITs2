@@ -9,31 +9,39 @@ drawingContext.fillStyle = '#000000';
 document.querySelector('#clearButton').addEventListener('click', resetCanvas);
 document.querySelector('#startButton').addEventListener('click', processDigit);
 
+class Point {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+    }
+
+    static fromEvent(event, element) {
+        const rect = element.getBoundingClientRect();
+        return new Point(event.clientX - rect.left, event.clientY - rect.top);
+    }
+}
+
 let isDrawing = false;
-let lastX = 0;
-let lastY = 0;
+let lastPoint = null;
 const BRUSH_DIAMETER = 25;
 const BRUSH_RADIUS = BRUSH_DIAMETER / 2;
 
 function beginDrawing(event) {
     isDrawing = true;
-    const position = getRelativePosition(event);
-    lastX = position.x;
-    lastY = position.y;
+    lastPoint = Point.fromEvent(event, drawingArea);
     sketch(event);
 }
 
 function stopDrawing() {
     isDrawing = false;
+    lastPoint = null;
     drawingContext.beginPath();
 }
 
 function sketch(event) {
     if (!isDrawing) return;
 
-    const position = getRelativePosition(event);
-    const currentX = position.x;
-    const currentY = position.y;
+    const currentPoint = Point.fromEvent(event, drawingArea);
 
     drawingContext.lineJoin = 'round';
     drawingContext.lineCap = 'round';
@@ -41,24 +49,15 @@ function sketch(event) {
     drawingContext.strokeStyle = '#000000';
     
     drawingContext.beginPath();
-    drawingContext.moveTo(lastX, lastY);
-    drawingContext.lineTo(currentX, currentY);
+    drawingContext.moveTo(lastPoint.x, lastPoint.y);
+    drawingContext.lineTo(currentPoint.x, currentPoint.y);
     drawingContext.stroke();
 
     drawingContext.beginPath();
-    drawingContext.arc(currentX, currentY, BRUSH_RADIUS, 0, Math.PI * 2);
+    drawingContext.arc(currentPoint.x, currentPoint.y, BRUSH_RADIUS, 0, Math.PI * 2);
     drawingContext.fill();
 
-    lastX = currentX;
-    lastY = currentY;
-}
-
-function getRelativePosition(event) {
-    const canvasRect = drawingArea.getBoundingClientRect();
-    return {
-        x: event.clientX - canvasRect.left,
-        y: event.clientY - canvasRect.top
-    };
+    lastPoint = currentPoint;
 }
 
 drawingArea.addEventListener('mousedown', beginDrawing);
